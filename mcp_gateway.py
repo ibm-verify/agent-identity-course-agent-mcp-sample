@@ -10,7 +10,7 @@ import time
 import sys
 from enrollment_store import list_enrollments, enroll, delete_enrollments
 
-from config import settings
+from config import settings, deployment
 from actor_validation import validate_actor
 from token_utils import verify_delegated_token, extract_authorization_details
 from course_api import (
@@ -561,7 +561,13 @@ def invoke_mcp_tool(
         str(claims.get(key)).strip().casefold()
         for key in ("sub", "preferred_username", "email") if claims.get(key)
     }
-    if not token_identities or _normalize_subject(logged_in_subject) not in token_identities:
+    if deployment == "standalone":
+        from standalone.environment import allowed_users
+        canonical = allowed_users().get(claims.get("sub"))
+        identity_ok = canonical is not None and logged_in_subject == canonical and requested_subject == canonical
+    else:
+        identity_ok = bool(token_identities) and _normalize_subject(logged_in_subject) in token_identities
+    if not identity_ok:
         return _deny("Logged-in subject does not match delegated token identity", claims,
                      stage="token_subject")
     expected_creator = settings.agent_id or settings.actor_client_id or "course-assistant-agent"

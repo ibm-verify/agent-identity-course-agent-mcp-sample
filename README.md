@@ -1,3 +1,5 @@
+> **Deployment:** Existing SaaS setup below remains the default. For IBM Agent Identity standalone, follow [standalone setup](standalone/README.md).
+
 <!--
 Copyright IBM Corp. All Rights Reserved.
 

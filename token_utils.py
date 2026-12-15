@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 
 import jwt
 from jwt import PyJWKClient
-from config import settings
+from config import settings, deployment
 
 
 def decode_unverified(token: str) -> Dict[str, Any]:
@@ -60,7 +60,10 @@ def verify_delegated_token(token: str, required_scope: Optional[str] = None) -> 
     This helper is for delegated/resource tokens. It is not used to establish the
     browser user's identity; that identity comes from verify_id_token().
     """
-    if settings.allow_local_unsigned_jwt:
+    if deployment == "standalone":
+        from standalone.oauth import verify_mcp_token
+        claims = verify_mcp_token(token)
+    elif settings.allow_local_unsigned_jwt:
         claims = decode_unverified(token)
     else:
         jwk_client = PyJWKClient(settings.jwks_uri)

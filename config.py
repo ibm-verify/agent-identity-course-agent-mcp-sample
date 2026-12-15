@@ -8,7 +8,14 @@ import os
 from dataclasses import dataclass
 from dotenv import load_dotenv
 
-load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env"))
+deployment = os.getenv("IAI_DEPLOYMENT", "saas")
+if deployment == "standalone":
+    from standalone.environment import load_environment
+    load_environment()
+elif deployment == "saas":
+    load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env"))
+else:
+    raise ValueError("Unsupported deployment profile")
 
 
 def _csv_or_space(value: str) -> list[str]:
