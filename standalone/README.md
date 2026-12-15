@@ -113,11 +113,57 @@ fi
 
 **Expected:** Installed utility versions and PASS. Confirm CLI 1.0.0 for the release, curl 7.76 or later and Python 3.10 or later.
 
-**1.2 — Connect to IAI**
+### 1.1.2 — Prepare the trusted IAI certificate (if needed)
+
+Follow the certificate-management steps in *Installing and configuring the IBM Agent Identity CLI* in the product documentation. The CLI login file and `connection.env` must reference the trusted certificate for the intended IAI deployment.
+
+**Skip the following commands if you already have the correct certificate.** For the local Docker example only, where the server certificate is the configured trust certificate, identify the running AIS container:
 
 ```bash
-export UC2_ROOT="$PWD"
-test -f "$UC2_ROOT/standalone/prepare.py" &&
+docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+```
+
+Replace `<container-name>` with its exact name. Copy the certificate to the CLI directory if it does not already exist:
+
+```bash
+mkdir -p "$HOME/iai-cli" &&
+if [ -e "$HOME/iai-cli/iai-tls.crt" ]; then
+  echo 'Certificate already exists; verify it matches this deployment before proceeding.'
+else
+  docker cp "<container-name>:/var/ais/certs/server.crt" \
+    "$HOME/iai-cli/iai-tls.crt"
+fi
+```
+
+For this local example, configure `IAI_CA_CERT` in `connection.env` and the CLI login file's `tls.ca_cert` to reference `$HOME/iai-cli/iai-tls.crt` (use the expanded absolute path in the login file). For a remote or CA-signed deployment, use the administrator-provided trusted CA or CA bundle instead. Do not overwrite an existing trusted certificate without verifying the intended deployment.
+
+**Expected:** A readable trusted certificate at the configured path. Complete the CLI connection setup before Step 1.2.
+
+**1.2 — Connect to IAI**
+
+Navigate to the root of the cloned or extracted UC2 MCP course-agent repository, not its `standalone` subdirectory. If you are already in the repository root, skip the `cd` command. Otherwise replace the example path with the actual location on your machine.
+
+```bash
+cd "/path/to/your-UC2-repository"
+```
+
+Verify the repository root before saving `UC2_ROOT` and connecting to IAI. The directory may have a different name if you extracted a ZIP archive.
+
+```bash
+if [ -f "$PWD/standalone/prepare.py" ] && [ -f "$PWD/standalone/README.md" ] && [ -f "$PWD/.env.standalone.example" ]; then
+  export UC2_ROOT="$PWD"
+  printf 'PASS: Repository root: %s\n' "$UC2_ROOT"
+else
+  unset UC2_ROOT
+  echo 'FAIL: Navigate to the UC2 MCP course-agent repository root.' >&2
+  false
+fi
+```
+
+Continue only after PASS.
+
+```bash
+test -f "${UC2_ROOT:?}/standalone/prepare.py" &&
 source "$HOME/iai-cli/connection.env" &&
 unset IBM_AGENTID_SERVER IBM_AGENTID_TOKEN IBM_AGENTID_CONTEXT &&
 test -r "${IAI_LOGIN_FILE:?}" && test -r "${IAI_CA_CERT:?}" &&
@@ -128,7 +174,7 @@ printf 'Deployment: %s; context: %s\n' "$IAI" "$IAI_CONTEXT"
 
 **Expected:** Intended IAI deployment and context (e.g. `https://localhost:8436`, `iai-local`). If the file or context is missing, complete the CLI installation and connection setup before repeating Step 1.2. Do not continue if the server is wrong.
 
-Check server health on the configured internal service endpoint, not the OAuth endpoint. The following is the local Docker example. Replace the internal endpoint if the administrator configured a different address.
+Check server health on the configured internal service endpoint, not the OAuth endpoint. Verify the trusted certificate from [Step 1.1.2 — Prepare the trusted IAI certificate](#112--prepare-the-trusted-iai-certificate-if-needed) and the `IAI_CA_CERT` loaded in Step 1.2. The following is the local Docker example. Replace the internal endpoint if the administrator configured a different address.
 
 **1.3 — Check server health**
 
@@ -156,7 +202,7 @@ Create a private directory for provisioning diagnostics outside Git. All subsequ
 ```bash
 umask 077
 set -o pipefail
-export UC2_WORK=$(mktemp -d "$HOME/iai-uc1.XXXXXXXX")
+export UC2_WORK=$(mktemp -d "$HOME/iai-uc2.XXXXXXXX")
 cd "$UC2_WORK"
 printf 'Private workspace: %s\n' "$UC2_WORK"
 ```
@@ -165,12 +211,12 @@ printf 'Private workspace: %s\n' "$UC2_WORK"
 
 ## Step 2 — Verify directory, signing and grants
 
-Set the actual IBM Verify tenant URL and SCIM owner ID before checking the IAI configuration. Do not enter angle brackets or copy placeholder values. Run the following prompts in Bash, entering the real values from the prerequisites.
+Set the actual IBM Verify tenant URL and SCIM owner ID before checking the IAI configuration. Replace the quoted placeholders with the real values from the prerequisites before executing each block. Do not retain angle brackets. Non-secret values are set directly; only secrets are entered interactively.
 
 **2.1.1 — Set the Verify directory URL**
 
 ```bash
-read -r -p 'IBM Verify tenant base URL (https://...): ' DIRECTORY_URL
+export DIRECTORY_URL="<actual-HTTPS-Verify-tenant-URL>"
 export DIRECTORY_URL="${DIRECTORY_URL%/}"
 if python -c 'import sys; from urllib.parse import urlsplit; v=sys.argv[1]; u=urlsplit(v); sys.exit(not (u.scheme=="https" and u.hostname and u.path=="" and not any((u.username,u.password,u.query,u.fragment)) and not any(c in v for c in "<> "))) ' "$DIRECTORY_URL"; then
   printf 'PASS: Directory URL configured: %s\n' "$DIRECTORY_URL"
@@ -187,8 +233,7 @@ fi
 Obtain the ID from the IBM Verify directory user record or its SCIM response (`id`), not the display name or login name. The directory lookup in Step 2.5 verifies this value before agent registration.
 
 ```bash
-read -r -p 'Active Verify user SCIM ID: ' AGENT_OWNER
-export AGENT_OWNER
+export AGENT_OWNER="<actual-Verify-SCIM-user-id>"
 export EXCHANGE_GRANT='urn:ietf:params:oauth:grant-type:token-exchange'
 if python -c 'import sys,re; v=sys.argv[1]; sys.exit(not(v and not re.search(r"[;|`$\\<>\s]",v)))' "$AGENT_OWNER"; then
   printf 'PASS: Owner ID configured: %s\n' "$AGENT_OWNER"
@@ -212,7 +257,7 @@ printf 'Registry HTTP %s\n' "$REGISTRY_HTTP" &&
 if [ "$REGISTRY_HTTP" = 200 ]; then jq '.ownerValidation' registry.json; else jq '{error,error_description}' registry.json; fi
 ```
 
-**Expected:** HTTP 200 with `enforcement: strict`, the approved directory connection, and `searchType: get_users`. HTTP 404 with `CSINH2001E` and `Registry configuration not found.` means the registry has not been initialized. Follow [shared prerequisites](shared-prerequisites.md) if settings are missing. Stop on an unrelated error.
+**Expected:** HTTP 200 with `enforcement: strict`, the approved directory connection, and `searchType: get_users`. HTTP 404 with `CSINH2001E` and `Registry configuration not found.` (or `not_found` and `registry configuration has not been set`) means the registry has not been initialized. This is expected on a fresh installation. Complete [shared prerequisites, section A](shared-prerequisites.md#directory-connection-and-owner-policy) to initialize the registry, then repeat Steps 2.1.3–2.3. Stop on an unrelated error; do not change the API endpoint based on HTTP 404 alone.
 
 Inspect the configured provider and published signing key. The default signing keystore and key may already be configured.
 
@@ -267,10 +312,28 @@ Use the approved Verify directory API client from the prerequisites. These are t
 **2.5.1 — Enter the Verify directory API credentials**
 
 ```bash
-read -r -p 'Verify directory API client ID: ' VERIFY_MANAGEMENT_CLIENT_ID
-read -rs -p 'Verify directory API client secret: ' VERIFY_MANAGEMENT_CLIENT_SECRET
-printf '\n'
-read -r -p 'Verify API scopes (press Enter if not required): ' VERIFY_MANAGEMENT_SCOPES
+export VERIFY_MANAGEMENT_CLIENT_ID="<actual-Verify-directory-API-client-id>"
+export VERIFY_MANAGEMENT_SCOPES=""  # Set approved scopes if required.
+```
+
+Run the following secret-input block separately in the interactive terminal. Enter the actual secret only at the prompt and press Enter. Input is not echoed; `/dev/tty` reads directly from the terminal rather than from pasted commands. Do not enable shell tracing (`set -x`).
+
+```bash
+unset VERIFY_MANAGEMENT_CLIENT_SECRET
+printf 'Verify directory API client secret: '
+if IFS= read -r -s VERIFY_MANAGEMENT_CLIENT_SECRET < /dev/tty; then
+  printf '\n'
+else
+  printf '\n' >&2
+  unset VERIFY_MANAGEMENT_CLIENT_SECRET
+  echo 'FAIL: Could not read the secret from the terminal.' >&2
+  false
+fi
+```
+
+Then validate the inputs without printing the secret:
+
+```bash
 if [[ -n "$VERIFY_MANAGEMENT_CLIENT_ID" && -n "$VERIFY_MANAGEMENT_CLIENT_SECRET" &&
       "$VERIFY_MANAGEMENT_CLIENT_ID" != *'<'* && "$VERIFY_MANAGEMENT_CLIENT_SECRET" != *'<'* ]]; then
   echo 'PASS: Directory API credentials supplied.'
@@ -319,8 +382,7 @@ fi
 Set the human login label used by the allowlist and RAR. The example uses the owner as the signed-in human. Use the verified `userName` (for example, `scott` or `Scott`). ASCII case differences are accepted for this exact SCIM ID; the ID itself must always match exactly. The ID token should return this login in `preferred_username` (or the matching `email`/`sub` fallback). If your Verify application emits a different label, configure its claims appropriately before the live test in Step 7.
 
 ```bash
-read -r -p 'Human login username (e.g. scott): ' HUMAN_LOGIN
-export HUMAN_LOGIN
+export HUMAN_LOGIN="<actual-Verify-login-username>"
 if jq -e --arg id "${AGENT_OWNER:?}" --arg name "$HUMAN_LOGIN" '
   .id==$id and .active==true and ($name|length>0) and
   (.userName==$name or ((.userName|explode|all(.[]; .<=127)) and
@@ -705,6 +767,10 @@ ibm-agentid get agents "${AGENT_ID:?}" -o json | jq '{id,displayName,status,owne
 
 | Symptom | Action |
 |---|---|
+| Wrong working directory | Navigate to the UC2 repository root and repeat Step 1.2 until the root validation passes. |
+| Certificate trust / `x509` errors | Follow Step 1.1.2 and verify `IAI_CA_CERT` matches the intended deployment; do not disable TLS verification. |
+| Interactive input on macOS | Use direct exports for non-secret values; run the separate secret prompt in an interactive Bash terminal. |
+| Registry HTTP 404 with `CSINH2001E` or the documented legacy `not_found` response | Complete shared prerequisites section A, then repeat Steps 2.1.3–2.3. Stop on unrelated errors. |
 | Health endpoint returns HTTP 404 | Use the configured internal health service address (Step 1.3), not the OAuth port. |
 | Invalid owner or forbidden placeholder characters | Complete Steps 2.1.2, 2.5.2 and 2.6 before Step 3. |
 | Missing or mismatched registry/directory/provider | Verify Steps 2.1.3–2.3; follow [shared prerequisites](shared-prerequisites.md) only for missing configuration. |
@@ -718,9 +784,6 @@ ibm-agentid get agents "${AGENT_ID:?}" -o json | jq '{id,displayName,status,owne
 | Port 8000 is busy | Stop the previous app/checker and repeat Step 7.2 or Step 8.1. |
 | Course enrollment already exists | The local SQLite database persists enrollments; see [cleanup](CLEANUP.md) for a new run. |
 
-## Cleanup and rollback
-
-**Skip cleanup if you intend to reuse this dedicated UC2 agent and clients.** Stop the application and follow [UC2 cleanup and repeat testing](CLEANUP.md). Shared directory, registry, signing keys, OAuth provider, external human trust and ADT are retained. Do not delete the existing SaaS application or `.env`.
 
 ## Results
 
