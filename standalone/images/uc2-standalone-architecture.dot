@@ -1,0 +1,17 @@
+digraph UC2 {
+  graph [rankdir=LR, bgcolor="white", pad=.26, nodesep=.65, ranksep=.85, splines=polyline, fontname="Helvetica", dpi=160, label="UC2 | MCP tool integration with IBM Agent Identity standalone", labelloc=t, labeljust=l, fontsize=20];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12, margin=".25,.19", color="#9DADC3", fillcolor="#F4F7FB", fontcolor="#14243B", penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=10, color="#475C76", fontcolor="#30445F", arrowsize=.7, penwidth=1.3];
+  human [label="Human user\nSign in + request courses"];
+  app [label="Course Agent application\nlocalhost:8000\n\nIntent classification\nRAR construction\nMCP client", fillcolor="#EAF0F8"];
+  verify [label="IBM Verify SaaS\n\nHuman OAuth application\nAuthorization Code + PKCE\nUser directory (SCIM)", color="#77A69C", fillcolor="#EAF6F3"];
+  iai [label="IBM Agent Identity standalone\n\nRegistry + owner validation\nIdentity client → actor JWT\nTask client → token exchange\nMCP ADT + JavaScript policies", color="#7299CF", fillcolor="#EAF2FE"];
+  mcp [label="Local MCP server + gateway\n\nVerify JWT + active introspection\nEnforce tool, scope, RAR and subject\nExecute local course tools (SQLite)", color="#638C79", fillcolor="#ECF6F0"];
+  {rank=same; verify;iai;mcp;}
+  human -> app;
+  app -> verify [label="1  Human login / subject JWT\nNamed-user SCIM lookup", dir=both, color="#487C70", fontcolor="#35665A"];
+  app -> iai [label="2  Identity credentials / actor JWT\n3  Subject + actor + RAR / delegated JWT", dir=both, color="#3569A9", fontcolor="#285487"];
+  app -> mcp [label="4  MCP tools/call + delegated JWT\nLocal STDIO transport", dir=both, color="#46775D", fontcolor="#305C46"];
+  iai -> verify [label="Owner / subject lookup\nExternal JWT trust", style=dashed, constraint=false, color="#487C70"];
+  mcp -> iai [label="JWKS + introspection", style=dashed, constraint=false, color="#3569A9"];
+}

@@ -14,15 +14,14 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
-from config import settings
+from config import settings, deployment
 from token_utils import decode_unverified, verify_id_token
 from rar_builder import build_agent_authorization_details
-from verify_oauth import (
-    build_login_url,
-    exchange_auth_code,
-    get_actor_token,
-    token_exchange,
-)
+if deployment == "standalone":
+    from standalone.oauth import (build_login_url, exchange_auth_code, get_actor_token,
+                                  token_exchange, validate_human_session, canonical_username)
+else:
+    from verify_oauth import (build_login_url, exchange_auth_code, get_actor_token, token_exchange)
 from llm_agent import decide_action
 from verify_directory import find_verify_user
 from mcp_client import list_mcp_tools, call_mcp_tool
@@ -162,6 +161,9 @@ async def callback(
         if not access_token:
             raise ValueError("IBM Verify token response did not contain an access_token")
 
+        if deployment == "standalone":
+            await validate_human_session(access_token, id_claims)
+
         # Identity and OAuth authority are kept separate:
         #   - ID token claims establish the logged-in human identity.
         #   - Access token is kept unchanged and used only as RFC 8693 subject_token.
@@ -294,6 +296,9 @@ async def chat(request: Request, message: str = Form(...)):
         or id_claims.get("sub")
         or "unknown-user"
     )
+
+    if deployment == "standalone":
+        logged_in_subject = canonical_username(id_claims.get("sub"), logged_in_subject)
 
     try:
         decision = decide_action(message)

@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import json
+import os
+from config import deployment
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
@@ -21,7 +23,7 @@ async def list_mcp_tools() -> Dict[str, Any]:
     server_params = StdioServerParameters(
         command=sys.executable,
         args=[str(SERVER_SCRIPT)],
-        env=None,
+        env={"IAI_DEPLOYMENT": "standalone"} if deployment == "standalone" else None,
     )
 
     async with stdio_client(server_params) as (read_stream, write_stream):
@@ -54,7 +56,7 @@ async def call_mcp_tool(
     server_params = StdioServerParameters(
         command=sys.executable,
         args=[str(SERVER_SCRIPT)],
-        env=None,
+        env={"IAI_DEPLOYMENT": "standalone"} if deployment == "standalone" else None,
     )
 
     arguments = {
